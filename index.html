@@ -1,0 +1,180 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$$$</title>
+<style>
+body{background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:0;padding:24px}
+.container{max-width:700px;margin:auto}
+.logo{color:#63ff78;font-size:24px;font-weight:700;margin-bottom:24px}
+.card{background:#070707;border:1px solid #262626;border-radius:24px;padding:18px;margin:12px 0}
+input,select{background:#101010;color:#fff;border:1px solid #2b2b2b;border-radius:14px;padding:14px;width:100%;box-sizing:border-box}
+button{background:#0f3b19;color:#7dff8f;border:1px solid #1f7d34;border-radius:14px;padding:12px 20px}
+.save-button{margin-bottom:12px}
+.save-status{min-height:1.2em;margin:0 0 12px;color:#bdbdbd;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1}
+.alloc{display:flex;justify-content:space-between;align-items:center}
+.small{opacity:.75}
+.big{font-size:54px;font-weight:700;color:#63ff78}
+.hidden{display:none}
+.title-row{display:flex;gap:12px;align-items:baseline}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="logo">GREEN BUCK</div>
+<button id="saveScreenshot" class="save-button" type="button">Save screenshot</button>
+<div id="saveStatus" class="save-status" aria-live="polite"></div>
+
+<div class="card">
+<h2>Income</h2>
+<input id="income" type="number" placeholder="Enter your income" aria-label="Income">
+</div>
+
+<div class="card">
+<h2>Add Allocation</h2>
+
+<div class="row">
+<input id="category" type="text" placeholder="Allocation name" aria-label="Allocation name">
+
+<select id="cost" aria-label="Allocation amount"></select>
+</div>
+
+<div style="margin-top:10px;">
+<button onclick="addItem()">Add</button>
+</div>
+</div>
+
+<div id="allocations"></div>
+
+<div class="card">
+<div class="small">REMAINING</div>
+<div id="remaining" class="big"></div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script>
+let items=[];
+
+const costSelect=document.getElementById('cost');
+for(let amount=5;amount<=500;amount+=5){
+ const option=document.createElement('option');
+ option.value=amount;
+ option.textContent=amount;
+ costSelect.appendChild(option);
+}
+
+function addItem(){
+ const categoryInput=document.getElementById('category');
+ const label=categoryInput.value.trim();
+ const cost=Number(document.getElementById('cost').value);
+
+ if(!label){
+   categoryInput.focus();
+   return;
+ }
+
+ items.push({label,amount:cost});
+ categoryInput.value='';
+ render();
+}
+
+function removeItem(i){
+ items.splice(i,1);
+ render();
+}
+
+async function saveScreenshot(){
+ const button=document.getElementById('saveScreenshot');
+ const status=document.getElementById('saveStatus');
+
+ if(!window.html2canvas){
+   status.textContent='Screenshot tool could not load. Please check your connection and try again.';
+   return;
+ }
+
+ button.disabled=true;
+ status.textContent='Creating full-page screenshot…';
+
+ try{
+   const page=document.documentElement;
+   const canvas=await html2canvas(document.body,{
+     backgroundColor:'#000000',
+     scale:2,
+     width:page.scrollWidth,
+     height:page.scrollHeight,
+     windowWidth:page.scrollWidth,
+     windowHeight:page.scrollHeight,
+     scrollX:0,
+     scrollY:-window.scrollY
+   });
+   const imageBlob=await new Promise((resolve,reject)=>{
+     canvas.toBlob(blob=>blob ? resolve(blob) : reject(new Error('Image creation failed')),'image/png');
+   });
+   const imageFile=new File([imageBlob],'green-buck-budget.png',{type:'image/png'});
+
+   if(navigator.share && (!navigator.canShare || navigator.canShare({files:[imageFile]}))){
+     status.textContent='Choose Save Image or Save to Files.';
+     await navigator.share({
+       title:'Green Buck budget',
+       files:[imageFile]
+     });
+     status.textContent='Screenshot saved.';
+   } else {
+     const link=document.createElement('a');
+     const imageUrl=URL.createObjectURL(imageBlob);
+     link.download='green-buck-budget.png';
+     link.href=imageUrl;
+     link.click();
+     setTimeout(()=>URL.revokeObjectURL(imageUrl),1000);
+     status.textContent='Screenshot saved.';
+   }
+ } catch(error){
+   status.textContent=error.name==='AbortError' ? 'Screenshot save cancelled.' : 'Could not create the screenshot. Please try again.';
+ } finally{
+   button.disabled=false;
+ }
+}
+
+function escapeHtml(value){
+ return value.replace(/[&<>"']/g,character=>({
+   '&':'&amp;',
+   '<':'&lt;',
+   '>':'&gt;',
+   '"':'&quot;',
+   "'":'&#39;'
+ })[character]);
+}
+
+function render(){
+ const income=Number(document.getElementById('income').value)||0;
+ let remaining=Math.max(0,income-10);
+
+ let html='';
+
+ items.forEach((item,i)=>{
+   remaining-=item.amount;
+
+   const content=`<div class="title-row"><strong>${escapeHtml(item.label)}</strong><strong>£${item.amount}</strong></div><span class="small">Remaining £${remaining}</span>`;
+
+   html += `
+   <div class="card alloc">
+     <div>${content}</div>
+     <button onclick="removeItem(${i})">Delete</button>
+   </div>`;
+ });
+
+ document.getElementById('allocations').innerHTML=html;
+ document.getElementById('remaining').innerHTML='£'+remaining;
+}
+
+document.getElementById('income').addEventListener('input',render);
+document.getElementById('saveScreenshot').addEventListener('click',saveScreenshot);
+render();
+</script>
+</body>
+</html>
